@@ -2,7 +2,7 @@
 
 import pytest
 
-from hq.modules.status import links
+from hq.modules.release import links
 
 SHA = "9e9cf9c1234567890abcdef1234567890abcdef1"
 

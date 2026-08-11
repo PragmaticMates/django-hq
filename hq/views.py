@@ -1,72 +1,40 @@
-"""The console shell: the overview page, and the base every module page builds on."""
+"""The console: one page assembled from whatever modules the project listed, and its JSON twin."""
 
 from __future__ import annotations
 
-from django.urls import NoReverseMatch, reverse
+from django.http import JsonResponse
+from django.template.loader import render_to_string
+from django.urls import reverse
 from django.utils.decorators import method_decorator
+from django.utils.text import slugify
 from django.utils.translation import get_language
 from django.views.decorators.cache import never_cache
-from django.views.generic import TemplateView
+from django.views.generic import TemplateView, View
 
 from hq import conf
-from hq.access import HQAccessMixin
+from hq.access import HQAccessMixin, HQJSONAccessMixin
 from hq.registry import modules
-
-#: Namespace assumed when a request somehow has no resolver match to read one from -- only
-#: reachable from a directly-instantiated view in a test.
-DEFAULT_NAMESPACE = "hq"
 
 
 class HQContextMixin:
-    """The chrome every console page needs: navigation, branding, stylesheets.
-
-    A module page inherits this rather than assembling the head itself, so adding a stylesheet or
-    a navigation entry happens in one place instead of once per module.
-    """
-
-    #: Slug of the module this view belongs to, used to mark the active navigation entry.
-    module_slug: str | None = None
-
-    @property
-    def console_namespace(self) -> str:
-        """The namespace this console was actually mounted under.
-
-        Read from the request rather than hardcoded, because ``include("hq.urls",
-        namespace="…")`` is the project's call and every link on the page has to survive it.
-        ``namespaces`` is the full chain -- ``["hq", "status"]`` on a module page -- so the first
-        entry is the console itself.
-        """
-        match = getattr(self.request, "resolver_match", None)
-        namespaces = getattr(match, "namespaces", None) or []
-        return namespaces[0] if namespaces else DEFAULT_NAMESPACE
-
-    def module_url(self, slug: str, name: str = "index") -> str | None:
-        try:
-            return reverse(f"{self.console_namespace}:{slug}:{name}")
-        except NoReverseMatch:
-            return None
+    """The chrome every console response needs: branding, stylesheets, environment."""
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
 
-        context["hq_modules"] = [
-            {
-                "slug": module.slug,
-                "label": module.label,
-                "icon": module.icon,
-                "url": self.module_url(module.slug),
-                "is_active": module.slug == self.module_slug,
-                "module": module,
-            }
-            for module in modules()
-            if module.is_available(self.request)
-        ]
-        context["hq_active"] = self.module_slug
+        environment = conf.environment()
+
+        context["title"] = conf.get("TITLE")
         context["site_name"] = conf.get("SITE_NAME")
         context["home_url"] = conf.home_url()
         context["favicon_url"] = conf.static_url(conf.get("FAVICON"))
         context["fonts_url"] = conf.get("FONTS_URL")
         context["extra_css"] = conf.extra_css()
+        context["environment"] = environment
+        # Slugified in Python so the template never builds a class name out of an arbitrary
+        # string. The five known values have styles; anything else falls through to the
+        # data-environment attribute on <body>, which is what EXTRA_CSS is for.
+        context["environment_slug"] = slugify(environment) if environment else None
         # Passed explicitly rather than read from the template context: the i18n context
         # processor is not necessarily installed in the host project, and without it the
         # document would go out with an empty lang attribute.
@@ -76,8 +44,8 @@ class HQContextMixin:
 
 
 @method_decorator(never_cache, name="dispatch")
-class HQView(HQAccessMixin, HQContextMixin, TemplateView):
-    """Base for every page in the console.
+class ConsoleView(HQAccessMixin, HQContextMixin, TemplateView):
+    """Every available module's tiles and panel, in the order the project listed them.
 
     Never-cached because these are private internal pages. Without an explicit header a browser
     is free to reuse a document heuristically, and a reused document then asks for the
@@ -85,15 +53,69 @@ class HQView(HQAccessMixin, HQContextMixin, TemplateView):
     renders unstyled at exactly the wrong moment.
     """
 
-
-class OverviewView(HQView):
-    """Landing page: one card per module, with whatever tiles each cares to contribute."""
-
-    template_name = "hq/overview.html"
+    template_name = "hq/console.html"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["cards"] = [
-            dict(entry, tiles=entry["module"].get_tiles(self.request)) for entry in context["hq_modules"]
-        ]
+        request = self.request
+
+        tiles = []
+        panels = []
+
+        for module in modules():
+            if not module.is_available(request):
+                continue
+
+            tiles.extend(module.get_tiles(request) or [])
+
+            panel = module.get_panel(request)
+            if not panel:
+                continue
+
+            # Rendered here rather than with {% include %} in the page, because a panel is given
+            # its own context and nothing else: a panel cannot accidentally come to depend on
+            # something a neighbouring module happened to put in the shared context, and so
+            # cannot break by being reordered or by having that neighbour removed.
+            panels.append(
+                {
+                    "slug": module.slug,
+                    "label": module.label,
+                    "icon": module.icon,
+                    "width": module.width,
+                    "html": render_to_string(panel["template"], panel.get("context") or {}, request=request),
+                }
+            )
+
+        context["tiles"] = tiles
+        context["panels"] = panels
+        # Reversed from the namespace this request actually resolved through, rather than a
+        # hardcoded name: the console can be mounted under any prefix and any namespace, and a
+        # literal here would break for everyone who mounts it somewhere else.
+        namespace = getattr(request.resolver_match, "namespace", None)
+        context["json_url"] = reverse(f"{namespace}:json") if namespace else reverse("json")
+
         return context
+
+
+@method_decorator(never_cache, name="dispatch")
+class ConsoleJSONView(HQJSONAccessMixin, View):
+    """The same facts, for anything that reads rather than looks.
+
+    Each module's fragment sits under its own slug, beside the console's own keys, so the
+    document has the same shape as the page: add a module and a key appears, drop one and it is
+    gone. Nothing here is worded for display, so translating the page can never rename a field
+    a script reads.
+    """
+
+    def get(self, request, *args, **kwargs):
+        payload = {"environment": conf.environment()}
+
+        for module in modules():
+            if not module.is_available(request):
+                continue
+
+            fragment = module.get_json(request)
+            if fragment is not None:
+                payload[module.slug] = fragment
+
+        return JsonResponse(payload)

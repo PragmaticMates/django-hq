@@ -20,6 +20,6 @@ def hq_icon(name, css_class="hq-icon"):
     the alignment of everything beside it.
     """
     return {
-        "markup": mark_safe(LUCIDE_ICONS.get(name) or LUCIDE_ICONS[FALLBACK_ICON]),  # noqa: S308
+        "markup": mark_safe(LUCIDE_ICONS.get(name) or LUCIDE_ICONS[FALLBACK_ICON]),
         "css_class": css_class,
     }

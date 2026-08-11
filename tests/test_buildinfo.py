@@ -2,11 +2,11 @@
 
 import subprocess
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from hq.modules.status import buildinfo
+from hq.modules.release import buildinfo
 
 
 @pytest.fixture(autouse=True)
@@ -83,12 +83,12 @@ class TestTimestampParsing:
         ("written", "expected"),
         [
             # `date -u +%Y-%m-%dT%H:%M:%S%z` -- no colon in the offset.
-            ("2026-08-11T02:30:00+0000", datetime(2026, 8, 11, 2, 30, tzinfo=timezone.utc)),
-            ("2026-08-11T04:30:00+0200", datetime(2026, 8, 11, 2, 30, tzinfo=timezone.utc)),
+            ("2026-08-11T02:30:00+0000", datetime(2026, 8, 11, 2, 30, tzinfo=UTC)),
+            ("2026-08-11T04:30:00+0200", datetime(2026, 8, 11, 2, 30, tzinfo=UTC)),
             # Already normalised.
-            ("2026-08-11T02:30:00+00:00", datetime(2026, 8, 11, 2, 30, tzinfo=timezone.utc)),
+            ("2026-08-11T02:30:00+00:00", datetime(2026, 8, 11, 2, 30, tzinfo=UTC)),
             # A Zulu suffix, which `git log --format=%cI` never writes but plenty of tools do.
-            ("2026-08-11T02:30:00Z", datetime(2026, 8, 11, 2, 30, tzinfo=timezone.utc)),
+            ("2026-08-11T02:30:00Z", datetime(2026, 8, 11, 2, 30, tzinfo=UTC)),
         ],
     )
     def test_offsets(self, written, expected):
@@ -140,7 +140,7 @@ class TestImportInvariant:
         subprocess, because by the time this test runs Django is long since imported here.
         """
         code = (
-            "import sys; import hq.modules.status.buildinfo as b; "
+            "import sys; import hq.modules.release.buildinfo as b; "
             "leaked = sorted(m for m in sys.modules if m == 'django' or m.startswith('django.')); "
             "print(leaked); sys.exit(1 if leaked else 0)"
         )

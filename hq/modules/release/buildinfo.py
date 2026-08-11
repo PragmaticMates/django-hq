@@ -39,6 +39,7 @@ def env_prefix() -> str:
     """Prefix the entrypoint exported the build facts under."""
     return os.environ.get("HQ_BUILD_ENV_PREFIX", DEFAULT_ENV_PREFIX)
 
+
 # Every fact this module can answer, as ``attribute: filename``. The environment variable is the
 # prefix plus the upper-cased attribute, so the three names can never drift apart.
 FACT_FILES = {

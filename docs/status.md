@@ -134,7 +134,7 @@ first tag is all it takes to populate it.
 
 ```python
 # settings.py
-from hq.modules.status.buildinfo import sentry_release, version
+from hq.modules.release.buildinfo import sentry_release, version
 
 sentry_sdk.init(dsn=..., release=sentry_release("widget"))
 ```

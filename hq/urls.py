@@ -1,24 +1,18 @@
 """Console URLs.
 
-Mounted wherever the project likes -- ``path("hq/", include("hq.urls"))`` is the obvious choice,
-but nothing here assumes it. Each module is nested under its own slug and namespace, so a module
-reverses its own views as ``hq:<slug>:<name>`` and never has to know where the console sits.
+Two of them. Modules are panels on the one page, not pages of their own, so nothing here is
+per-module and the console can be mounted anywhere without a module knowing where.
 """
 
 from __future__ import annotations
 
-from django.urls import include, path
+from django.urls import path
 
 from hq import views
-from hq.registry import modules
 
 app_name = "hq"
 
 urlpatterns = [
-    path("", views.OverviewView.as_view(), name="index"),
+    path("", views.ConsoleView.as_view(), name="index"),
+    path("json/", views.ConsoleJSONView.as_view(), name="json"),
 ]
-
-for module in modules():
-    urlpatterns.append(
-        path(f"{module.slug}/", include((module.get_urls(), module.slug), namespace=module.slug)),
-    )

@@ -1,8 +1,12 @@
-/* Status module: everything the console's own stylesheet does not already provide.
+/* Panels: everything the console's own stylesheet does not already provide.
  *
  * The chrome -- tokens, .wrap, .topbar, .card, .tile, .btn-secondary -- lives in hq.css. What is
- * left here is specific to this page: the fact lists, the pipeline bar, the storage donuts, the
- * JSON panel and the environment/settings disclosures.
+ * left here belongs to the panels: the grid they sit in, the fact lists, the pipeline bar, the
+ * storage donuts, the JSON view and the environment/settings disclosures.
+ *
+ * One stylesheet for all panels rather than one per module. They share nearly all of this --
+ * .hq-facts, .hq-row, .hq-link, .hq-note are used by four modules between them -- and six files
+ * would mean six requests to say mostly the same thing.
  */
 
 /* In the wallet the space under a tile row comes from the section heading that follows it
@@ -63,11 +67,33 @@
     line-height: 1.35;
 }
 
-/* wallet.css gives .card no outer margin — in the wallet the grid that holds the cards does the
-   spacing. Here they are stacked directly on top of each other, so the gap lives here, matched
-   to the one under the tile row. */
-.hq-card + .hq-card {
+/* ---- the panel grid ----
+   Panels are laid out by the console, not by themselves: each is dropped into a slot that says
+   only how wide it is, and the grid does the packing. That is what lets HQ["MODULES"] reorder
+   the page without any panel knowing what sits beside it — two consecutive half-width panels
+   land side by side wherever they end up in the list.
+
+   wallet.css gives .card no outer margin (there, the surrounding grid does the spacing), which
+   is exactly the arrangement here: the gap belongs to the grid, matched to the one under the
+   tile row. */
+.hq-panels {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+    align-items: start;
     margin-top: 1.5rem;
+}
+
+@media (min-width: 900px) {
+    .hq-panels {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    /* Full is the default width, and on a single-column layout it is the only one — so the
+       half-width case needs no rule at all, it simply occupies one track. */
+    .hq-slot-full {
+        grid-column: 1 / -1;
+    }
 }
 
 /* Lucide renders at 24px unless told otherwise, and wallet.css sizes icons per use rather
@@ -360,32 +386,8 @@
 
 /* align-items: start so the shorter card stays its own height. Stretching it would leave the
    migrations card three hundred pixels tall around one line saying everything is applied. */
-.hq-pair {
-    display: grid;
-    gap: 1.5rem;
-    grid-template-columns: 1fr;
-    align-items: start;
-    margin-top: 1.5rem;
-}
-
-@media (min-width: 900px) {
-    .hq-pair {
-        grid-template-columns: 1fr 1fr;
-    }
-}
-
 /* The stacking margin belongs to the row, not to the cards inside it — grid gap already
    separates them, and the sibling rule would add a second gap on top. */
-.hq-pair > .hq-card + .hq-card {
-    margin-top: 0;
-}
-
-/* A card following the row gets no gap from the .hq-card + .hq-card rule, because what precedes
-   it is the row and not a card. */
-.hq-pair + .hq-card {
-    margin-top: 1.5rem;
-}
-
 /* ---- storage donuts ---- */
 
 .hq-donuts {

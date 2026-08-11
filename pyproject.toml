@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "django-hq"
-version = "0.1.0"
+version = "0.2.0"
 description = "A developer console for Django projects: build, deployment, runtime and environment facts"
 readme = "README.md"
 license = "BSD-3-Clause"
@@ -73,6 +73,21 @@ known_first_party = ["hq"]
 
 [tool.ruff]
 line-length = 120
+
+[tool.ruff.lint]
+# E501 explicitly, so ruff agrees with flake8 about line length. Without it ruff treats every
+# `# noqa: E501` as unused and strips it -- and flake8 then fails on the very lines the comment
+# was protecting.
+extend-select = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+# Vendored icon geometry: one unbroken token per icon. Wrapping it to satisfy a line length
+# would only invite a typo into path data nobody can proofread.
+"hq/icons.py" = ["E501"]
+# DTZ001: naive datetimes are the subject of these tests, not an oversight -- the whole point is
+# that a pipeline writing offset-less timestamps must not crash the console.
+# RUF012: a hand-rolled stand-in for the Sentry client, not a real class attribute.
+"tests/*" = ["DTZ001", "RUF012"]
 
 [tool.djlint]
 profile = "django"

@@ -52,19 +52,9 @@
                 {% block actions %}{% endblock %}
             </div>
             {% comment %}
-                Navigation appears only once there is somewhere to navigate to. A single-module
-                console would otherwise carry a row of tabs with one tab in it.
+                No navigation: modules are panels on this one page, not pages of their own, so
+                there is nowhere to navigate to. Order and presence are HQ["MODULES"]'s job.
             {% endcomment %}
-            {% if hq_modules|length > 1 %}
-                <nav class="hq-nav" aria-label="{% translate 'Console sections' %}">
-                    {% for module in hq_modules %}
-                        <a class="hq-nav-item{% if module.is_active %} is-active{% endif %}"
-                           href="{{ module.url }}">
-                            {% hq_icon module.icon %}{{ module.label }}
-                        </a>
-                    {% endfor %}
-                </nav>
-            {% endif %}
             {% block content %}{% endblock %}
         </div>
         <script src="{% static 'hq/js/hq.js' %}" defer></script>

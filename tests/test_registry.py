@@ -1,26 +1,23 @@
-"""The module seam: a second module must be able to appear without touching the console."""
-
-import importlib
+"""The module seam: panels are chosen and ordered entirely by HQ["MODULES"]."""
 
 import pytest
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ImproperlyConfigured
 from django.test import override_settings
-from django.urls import clear_url_caches, path
-from django.urls import reverse
-from django.views.generic import TemplateView
 
 from hq import registry
 from hq.registry import HQModule
 
 pytestmark = pytest.mark.django_db
 
-STATUS_MODULE = "hq.modules.status.module.StatusModule"
-DUMMY_MODULE = "tests.test_registry.DummyModule"
+RELEASE = "hq.modules.release.module.ReleaseModule"
+RUNTIME = "hq.modules.runtime.module.RuntimeModule"
+STORAGE = "hq.modules.storage.module.StorageModule"
+DUMMY = "tests.test_registry.DummyModule"
 
-
-class DummyView(TemplateView):
-    template_name = "hq/overview.html"
+#: Set by DummyModule every time its collector runs, so a test can prove an unlisted module is
+#: never computed -- the whole point of choosing panels rather than hiding them.
+CALLS = []
 
 
 class DummyModule(HQModule):
@@ -28,18 +25,35 @@ class DummyModule(HQModule):
     label = "Dummy"
     icon = "server"
 
-    def get_urls(self):
-        return [path("", DummyView.as_view(), name="index")]
-
-    def get_tiles(self, request):  # noqa: ARG002
+    def get_tiles(self, request):
+        CALLS.append("tiles")
         return [{"label": "Answer", "value": "42", "modifier": "teal"}]
+
+    def get_panel(self, request):
+        CALLS.append("panel")
+        return {"template": "hq/panels/migrations.html", "context": {"migrations": []}}
+
+    def get_json(self, request):
+        CALLS.append("json")
+        return {"answer": 42}
+
+
+class HalfModule(DummyModule):
+    slug = "half"
+    width = "half"
+
+
+class SilentModule(HQModule):
+    """Legal, merely useless: contributes nothing at all."""
+
+    slug = "silent"
+    label = "Silent"
 
 
 class UnavailableModule(DummyModule):
     slug = "unavailable"
-    label = "Unavailable"
 
-    def is_available(self, request):  # noqa: ARG002
+    def is_available(self, request):
         return False
 
 
@@ -47,23 +61,21 @@ class SlugLessModule(HQModule):
     label = "Nameless"
 
 
-@pytest.fixture
-def reload_urls():
-    """Rebuild the URLconf, which is assembled from the registry at import time."""
+class ReservedSlugModule(HQModule):
+    slug = "environment"
 
-    def _reload():
-        registry.reset()
-        importlib.reload(importlib.import_module("hq.urls"))
-        importlib.reload(importlib.import_module("tests.urls"))
-        clear_url_caches()
 
-    _reload()
-    yield _reload
-    # Put the default back, or every later test inherits whatever this one configured.
+class WideModule(HQModule):
+    slug = "wide"
+    width = "enormous"
+
+
+@pytest.fixture(autouse=True)
+def _reset_registry():
+    CALLS.clear()
     registry.reset()
-    importlib.reload(importlib.import_module("hq.urls"))
-    importlib.reload(importlib.import_module("tests.urls"))
-    clear_url_caches()
+    yield
+    registry.reset()
 
 
 @pytest.fixture
@@ -72,74 +84,107 @@ def superuser(db):
 
 
 class TestLoading:
-    def test_default_is_the_status_module(self):
-        registry.reset()
-        assert [module.slug for module in registry.modules()] == ["status"]
+    def test_default_omits_the_two_dumps(self):
+        """Safe by default: a library must not put every setting on someone's screen."""
+        assert [module.slug for module in registry.modules()] == ["release", "runtime", "migrations", "storage"]
 
-    @override_settings(HQ={"MODULES": [STATUS_MODULE, DUMMY_MODULE]})
+    @override_settings(HQ={"MODULES": [RELEASE, DUMMY]})
     def test_order_follows_the_setting(self):
-        registry.reset()
-        assert [module.slug for module in registry.modules()] == ["status", "dummy"]
+        assert [module.slug for module in registry.modules()] == ["release", "dummy"]
 
-    @override_settings(HQ={"MODULES": [DUMMY_MODULE, STATUS_MODULE]})
+    @override_settings(HQ={"MODULES": [DUMMY, RELEASE]})
     def test_order_is_reversible(self):
-        registry.reset()
-        assert [module.slug for module in registry.modules()] == ["dummy", "status"]
+        assert [module.slug for module in registry.modules()] == ["dummy", "release"]
 
     @override_settings(HQ={"MODULES": []})
-    def test_a_module_can_be_switched_off(self):
-        registry.reset()
+    def test_every_module_can_be_switched_off(self):
         assert registry.modules() == []
 
     @override_settings(HQ={"MODULES": ["tests.nonexistent.Module"]})
     def test_a_bad_path_raises_rather_than_being_skipped(self):
         """A module quietly missing is worse than a console that refuses to start."""
-        registry.reset()
         with pytest.raises(ImproperlyConfigured, match="could not be imported"):
             registry.modules()
 
     @override_settings(HQ={"MODULES": ["tests.test_registry.SlugLessModule"]})
     def test_a_module_without_a_slug_raises(self):
-        registry.reset()
         with pytest.raises(ImproperlyConfigured, match="no slug"):
             registry.modules()
 
-    @override_settings(HQ={"MODULES": [DUMMY_MODULE, DUMMY_MODULE]})
+    @override_settings(HQ={"MODULES": [DUMMY, DUMMY]})
     def test_duplicate_slugs_raise(self):
-        registry.reset()
         with pytest.raises(ImproperlyConfigured, match="duplicate slugs"):
             registry.modules()
 
+    @override_settings(HQ={"MODULES": ["tests.test_registry.ReservedSlugModule"]})
+    def test_a_reserved_slug_raises(self):
+        """Module data sits beside the console's own keys, so a collision must be impossible."""
+        with pytest.raises(ImproperlyConfigured, match="reserved slug"):
+            registry.modules()
 
-class TestSecondModule:
-    @override_settings(HQ={"MODULES": [STATUS_MODULE, DUMMY_MODULE]})
-    def test_its_urls_resolve(self, reload_urls, client, superuser):
-        reload_urls()
-        client.force_login(superuser)
-        assert reverse("console:dummy:index") == "/console/dummy/"
-        assert client.get("/console/dummy/").status_code == 200
+    @override_settings(HQ={"MODULES": ["tests.test_registry.WideModule"]})
+    def test_an_unknown_width_raises(self):
+        with pytest.raises(ImproperlyConfigured, match="width"):
+            registry.modules()
 
-    @override_settings(HQ={"MODULES": [STATUS_MODULE, DUMMY_MODULE]})
-    def test_it_appears_on_the_overview_with_its_tiles(self, reload_urls, client, superuser):
-        reload_urls()
+
+class TestComposition:
+    @override_settings(HQ={"MODULES": [RELEASE, DUMMY]})
+    def test_a_module_contributes_panel_tiles_and_json(self, client, superuser):
         client.force_login(superuser)
         content = client.get("/console/").content.decode()
-        assert "Dummy" in content
-        assert "Answer" in content
-        assert "42" in content
+        assert 'data-module="dummy"' in content
+        assert "Answer" in content and "42" in content
+        assert client.get("/console/json/").json()["dummy"] == {"answer": 42}
 
-    @override_settings(HQ={"MODULES": [STATUS_MODULE, DUMMY_MODULE]})
-    def test_navigation_appears_once_there_is_somewhere_to_go(self, reload_urls, client, superuser):
-        reload_urls()
+    @override_settings(HQ={"MODULES": [RELEASE]})
+    def test_an_unlisted_module_is_never_computed(self, client, superuser):
+        """Not merely hidden. This is the cost argument for choosing panels."""
         client.force_login(superuser)
-        content = client.get("/console/status/").content.decode()
-        assert 'class="hq-nav"' in content
-        assert "/console/dummy/" in content
+        client.get("/console/")
+        client.get("/console/json/")
+        assert CALLS == []
 
-    @override_settings(HQ={"MODULES": [STATUS_MODULE, "tests.test_registry.UnavailableModule"]})
-    def test_an_unavailable_module_is_hidden_but_still_mounted(self, reload_urls, client, superuser):
+    @override_settings(HQ={"MODULES": [DUMMY, RELEASE]})
+    def test_panel_order_follows_the_setting(self, client, superuser):
+        client.force_login(superuser)
+        content = client.get("/console/").content.decode()
+        assert content.index('data-module="dummy"') < content.index('data-module="release"')
+
+    @override_settings(HQ={"MODULES": [RELEASE, DUMMY]})
+    def test_panel_order_is_reversible(self, client, superuser):
+        client.force_login(superuser)
+        content = client.get("/console/").content.decode()
+        assert content.index('data-module="release"') < content.index('data-module="dummy"')
+
+    @override_settings(HQ={"MODULES": ["tests.test_registry.HalfModule", RUNTIME]})
+    def test_half_width_panels_get_the_half_slot(self, client, superuser):
+        client.force_login(superuser)
+        content = client.get("/console/").content.decode()
+        assert content.count("hq-slot-half") == 2
+        assert "hq-slot-full" not in content
+
+    @override_settings(HQ={"MODULES": [STORAGE]})
+    def test_full_width_is_the_default(self, client, superuser):
+        client.force_login(superuser)
+        assert "hq-slot-full" in client.get("/console/").content.decode()
+
+    @override_settings(HQ={"MODULES": ["tests.test_registry.SilentModule", STORAGE]})
+    def test_a_module_that_contributes_nothing_is_harmless(self, client, superuser):
+        client.force_login(superuser)
+        assert client.get("/console/").status_code == 200
+        assert "silent" not in client.get("/console/json/").json()
+
+    @override_settings(HQ={"MODULES": [RELEASE, "tests.test_registry.UnavailableModule"]})
+    def test_an_unavailable_module_contributes_nothing(self, client, superuser):
         """Installed but unable to function is different from not installed."""
-        reload_urls()
         client.force_login(superuser)
-        assert "Unavailable" not in client.get("/console/").content.decode()
-        assert client.get("/console/unavailable/").status_code == 200
+        content = client.get("/console/").content.decode()
+        assert 'data-module="unavailable"' not in content
+        assert "unavailable" not in client.get("/console/json/").json()
+        assert CALLS == []
+
+    @override_settings(HQ={"MODULES": []})
+    def test_an_empty_console_says_so_rather_than_rendering_blank(self, client, superuser):
+        client.force_login(superuser)
+        assert "No console modules are configured" in client.get("/console/").content.decode()

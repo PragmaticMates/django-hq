@@ -1,6 +1,46 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.2.0 (unreleased)
+
+**Modules become panels on one page.** In 0.1.0 a module owned a URL and rendered its own screen,
+which meant one enormous module and an overview page that existed only to list it. A module now
+contributes a template fragment, a fragment of the JSON document and optionally a few tiles, and
+`HQ["MODULES"]` decides **which panels appear and in what order**.
+
+The status page is split into six: `release`, `runtime`, `migrations`, `storage`,
+`environment_variables`, `django_settings`. The page renders the same as it did — this is a
+recomposition, not a redesign.
+
+A module that is not listed is **never computed**. Previously the settings walk and the media
+directory walk happened on every page load whether or not anyone wanted them.
+
+### Breaking
+
+- `/hq/status/` → `/hq/`, and `/hq/status/json/` → `/hq/json/`.
+- `/hq/json/` is restructured: each module's data sits under its own slug, beside the console's
+  own `environment` key. Every fact from 0.1.0 survives, under a new path.
+- `HQ["STATUS"]` is gone. Settings nest under the slug of the module that owns them:
+  `HQ["RELEASE"]["REPO_URL"]`, `HQ["STORAGE"]["DISK_PATH"]`. A system check reports the old key
+  rather than ignoring it silently.
+- `SHOW_SETTINGS` / `SHOW_ENVIRONMENT` are gone. List `EnvironmentModule` / `SettingsModule` in
+  `HQ["MODULES"]` instead — neither is in the default list, so the safe default is unchanged.
+- `HQModule.get_urls()` is gone; `get_panel()`, `get_json()` and `width` replace it.
+- `hq.modules.status.buildinfo` → `hq.modules.release.buildinfo`. Projects importing `version()`
+  or `sentry_release()` from a settings module must update the path.
+- Templates moved from `hq/status/*` to `hq/panels/*`; `status.css` → `panels.css`,
+  `status.js` → `console.js`.
+
+### Added
+
+- `HQ["TITLE"]` names the console in the heading and page title (default `"Console"`).
+- `width = "half"` puts a panel in half the grid, so two consecutive half-width panels pair up.
+  Runtime and Migrations use it, which is what the old hard-coded `.hq-pair` did.
+- Collectors are memoised per request, so a module asked for tiles, a panel and JSON in the same
+  request reads the disk and the database once.
+- The registry rejects a slug that collides with a console-level JSON key, and an unknown width.
+- The module cache is dropped when `HQ` changes, so `override_settings` works without a fixture.
+
+## 0.1.0
 
 First release. Extracted from the deployment status page of the `portfolio` project.
 

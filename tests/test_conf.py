@@ -11,21 +11,26 @@ pytestmark = pytest.mark.django_db
 
 class TestDefaults:
     def test_unset_hq_still_gives_defaults(self):
-        assert conf.get("MODULES") == ["hq.modules.status.module.StatusModule"]
+        assert conf.get("MODULES") == conf.DEFAULT_MODULES
         assert conf.get("SITE_NAME") is None
         assert conf.get("EXTRA_CSS") == []
 
     @override_settings(HQ={"SITE_NAME": "Widget"})
     def test_naming_one_key_keeps_the_other_defaults(self):
         assert conf.get("SITE_NAME") == "Widget"
-        assert conf.get("MODULES") == ["hq.modules.status.module.StatusModule"]
+        assert conf.get("MODULES") == conf.DEFAULT_MODULES
 
-    @override_settings(HQ={"STATUS": {"REPO_URL": "https://github.com/acme/widget"}})
+    @override_settings(HQ={"STORAGE": {"DISK_PATH": "/srv/media"}})
     def test_module_settings_merge_one_level_deep(self):
-        """Naming a single STATUS key must not wipe out the rest of the STATUS defaults."""
-        assert conf.status("REPO_URL") == "https://github.com/acme/widget"
-        assert conf.status("DIRECTORY_FILE_BUDGET") == 5000
-        assert conf.status("SHOW_SETTINGS") is False
+        """Naming a single key must not wipe out the rest of that module's defaults."""
+        assert conf.module_setting("STORAGE", "DISK_PATH") == "/srv/media"
+        assert conf.module_setting("STORAGE", "DIRECTORY_FILE_BUDGET") == 5000
+        assert conf.module_setting("STORAGE", "MEASURE_DIRECTORY") is True
+
+    @override_settings(HQ={"RELEASE": {"REPO_URL": "https://github.com/acme/widget"}})
+    def test_settings_nest_under_the_module_slug(self):
+        assert conf.module_setting("RELEASE", "REPO_URL") == "https://github.com/acme/widget"
+        assert conf.module_setting("RELEASE", "PROVIDER") is None
 
 
 class TestStaticUrl:
@@ -70,7 +75,7 @@ class TestStaticUrl:
         user = django_user_model.objects.create_superuser(username="root", email="r@e.com", password="x")
         client.force_login(user)
 
-        response = client.get("/console/status/")
+        response = client.get("/console/")
 
         assert response.status_code == 200
         assert 'rel="icon"' not in response.content.decode()
@@ -118,5 +123,5 @@ class TestAccessTest:
             conf.access_test()
 
 
-def allow_everyone(user):  # noqa: ARG001 - referenced by dotted path above
+def allow_everyone(user):
     return True

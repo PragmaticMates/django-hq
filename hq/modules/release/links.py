@@ -64,7 +64,9 @@ def repo_name(repo_url: str | None) -> str | None:
     return "/".join(parts[-2:])
 
 
-def _formats(provider: str | None, commit_format: str | None, build_format: str | None) -> tuple[str | None, str | None]:
+def _formats(
+    provider: str | None, commit_format: str | None, build_format: str | None
+) -> tuple[str | None, str | None]:
     known = PROVIDERS.get(provider or "", {})
     return commit_format or known.get("commit"), build_format or known.get("build")
 

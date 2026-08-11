@@ -1,0 +1,6 @@
+[flake8]
+max-line-length = 120
+extend-ignore = E203, W503
+# Vendored icon geometry -- see the note in pyproject.toml.
+per-file-ignores =
+    hq/icons.py: E501
