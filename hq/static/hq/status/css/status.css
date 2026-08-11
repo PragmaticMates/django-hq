@@ -1,0 +1,622 @@
+/* Status module: everything the console's own stylesheet does not already provide.
+ *
+ * The chrome -- tokens, .wrap, .topbar, .card, .tile, .btn-secondary -- lives in hq.css. What is
+ * left here is specific to this page: the fact lists, the pipeline bar, the storage donuts, the
+ * JSON panel and the environment/settings disclosures.
+ */
+
+/* In the wallet the space under a tile row comes from the section heading that follows it
+   (.section-h, margin-top 2rem). Here the card comes straight after, so the row carries its
+   own gap — matched to the 1.5rem the topbar already leaves below itself. */
+.hq-tiles {
+    margin-bottom: 1.5rem;
+}
+
+/* Six tiles, not the wallet's four. Three across fills two whole rows; the wallet's repeat(4)
+   would leave the last two stranded on a row of their own. Two across below 720px is inherited
+   and already divides six evenly. */
+@media (min-width: 720px) {
+    .hq-tiles {
+        grid-template-columns: repeat(3, 1fr);
+    }
+}
+
+/* The environment badge used to live in the topbar as a coloured pill. As a tile it says the
+   same thing through the stripe .tile already exposes as --stripe, with the value tinted to
+   match so the warning survives being one tile among six. Palette from the admin (see
+   environment_callback in settings/environment.py): production is the one to register first. */
+.hq-tile-env .value {
+    color: var(--stripe);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    font-weight: 700;
+}
+
+.tile.env-production {
+    --stripe: hsl(var(--danger));
+}
+
+.tile.env-stage {
+    --stripe: hsl(var(--gold));
+}
+
+.tile.env-development {
+    --stripe: hsl(var(--accent));
+}
+
+.tile.env-local,
+.tile.env-test {
+    --stripe: hsl(var(--muted));
+}
+
+/* The wallet's tiles hold short numbers at 1.5rem. These hold words — "production",
+   "2026.1.0", a branch name — which need the room more than the size. */
+.hq-tiles .value {
+    font-size: 1.15rem;
+    overflow-wrap: anywhere;
+}
+
+/* The Sentry release is a whole identifier — package, version and build in one string. At the
+   size above it wraps to three lines and makes its tile taller than the row beside it. */
+.hq-tiles .value.hq-value-sm {
+    font-size: 0.85rem;
+    line-height: 1.35;
+}
+
+/* wallet.css gives .card no outer margin — in the wallet the grid that holds the cards does the
+   spacing. Here they are stacked directly on top of each other, so the gap lives here, matched
+   to the one under the tile row. */
+.hq-card + .hq-card {
+    margin-top: 1.5rem;
+}
+
+/* Lucide renders at 24px unless told otherwise, and wallet.css sizes icons per use rather
+   than globally — so the two icons this page introduces size themselves here. */
+.hq-card .card-title svg {
+    width: 17px;
+    height: 17px;
+    color: hsl(var(--primary));
+}
+
+.hq-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.45rem;
+    margin: 1.2rem 0 0;
+}
+
+.hq-note svg {
+    width: 14px;
+    height: 14px;
+    flex: 0 0 auto;
+    margin-top: 0.15rem;
+}
+
+.hq-facts {
+    display: grid;
+    gap: 0.9rem;
+    margin: 0;
+}
+
+.hq-row {
+    display: grid;
+    grid-template-columns: 9rem minmax(0, 1fr);
+    gap: 0.75rem;
+    align-items: baseline;
+}
+
+/* Below this the label column costs more than it explains, so the value moves under it. */
+@media (max-width: 560px) {
+    .hq-row {
+        grid-template-columns: 1fr;
+        gap: 0.15rem;
+    }
+}
+
+.hq-facts dt {
+    color: hsl(var(--muted));
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    font-weight: 600;
+}
+
+/* Only the runtime rows carry an icon, so this sizes the icon rather than turning every dt
+   into a flex container — the label column has to keep its baseline with the value beside it. */
+.hq-facts dt svg {
+    width: 13px;
+    height: 13px;
+    vertical-align: -2px;
+    margin-right: 0.4rem;
+}
+
+/* Simple Icons are solid shapes where lucide is 2px strokes, so at the same box they read
+   noticeably heavier. Dropping them a shade below the label text is what puts the two sets on
+   equal footing — the mark identifies the row, the label still leads it. */
+.hq-brand {
+    fill: currentColor;
+    opacity: 0.75;
+}
+
+.hq-facts dd {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.hq-hint {
+    color: hsl(var(--muted));
+    font-size: 0.74rem;
+    margin-left: 0.45rem;
+}
+
+.hq-subject {
+    font-size: 0.95rem;
+    line-height: 1.45;
+}
+
+.hq-link {
+    color: inherit;
+    text-decoration: none;
+    border-bottom: 1px solid hsl(var(--border));
+    transition: color 0.12s, border-color 0.12s;
+}
+
+.hq-link:hover {
+    color: hsl(var(--primary));
+    border-bottom-color: hsl(var(--primary));
+}
+
+.hq-link svg {
+    width: 13px;
+    height: 13px;
+    vertical-align: -1px;
+    margin-left: 0.3rem;
+}
+
+/* ---- commit → build → deploy, to scale ---- */
+
+.hq-pipeline {
+    margin-top: 1.5rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid hsl(var(--border) / 0.6);
+}
+
+.hq-pipeline-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 0.6rem;
+}
+
+.hq-pipeline-head .label {
+    color: hsl(var(--muted));
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    font-weight: 600;
+}
+
+.hq-total {
+    color: hsl(var(--muted));
+    font-size: 0.78rem;
+}
+
+.hq-track {
+    display: flex;
+    gap: 2px;
+    height: 10px;
+    border-radius: 999px;
+    background: hsl(var(--surface-2));
+    overflow: hidden;
+}
+
+/* flex-grow comes from the data, so the basis is zero and the ratio decides everything.
+   min-width is the floor that keeps a 40-second deploy visible next to a 20-hour wait. */
+.hq-seg {
+    flex: 0 1 0;
+    min-width: 6px;
+    border-radius: 999px;
+}
+
+.hq-seg-build {
+    background: hsl(var(--accent));
+}
+
+.hq-seg-deploy {
+    background: hsl(var(--primary));
+}
+
+.hq-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.4rem;
+    margin-top: 0.7rem;
+    font-size: 0.78rem;
+    color: hsl(var(--muted));
+}
+
+.hq-key {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.hq-key b {
+    color: hsl(var(--foreground));
+    font-weight: 600;
+}
+
+.hq-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    flex: 0 0 auto;
+}
+
+.hq-dot-build {
+    background: hsl(var(--accent));
+}
+
+.hq-dot-deploy {
+    background: hsl(var(--primary));
+}
+
+/* ---- the raw endpoint, shown in place ---- */
+
+/* The topbar is `justify-content: space-between`, so this whole group sits at its right edge
+   and wraps under the brand on a narrow screen rather than squeezing it. */
+.hq-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.55rem 0.9rem;
+}
+
+/* wallet.css sizes .btn-secondary for form footers. In a bar it has to sit level with a pill,
+   so it loses some padding and matches the pill's type size. */
+.hq-actions .btn-secondary {
+    padding: 0.4rem 0.85rem;
+    font-size: 0.78rem;
+}
+
+.hq-raw-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.hq-raw-toggle svg {
+    width: 15px;
+    height: 15px;
+}
+
+.hq-raw-open {
+    font-size: 0.78rem;
+    color: hsl(var(--muted));
+}
+
+/* No max-height: the block grows to its full length and the page scrolls as one, rather than
+   putting a scrollbar inside a scrollbar. Sideways it does scroll, which is what keeps the
+   lines unbroken — a wrapped 64-character sha would fold under its own key and lose the
+   indentation that makes the nesting readable. */
+.hq-json {
+    overflow-x: auto;
+    margin: 1.5rem 0 0;
+    padding: 1rem 1.15rem;
+    background: hsl(var(--surface) / 0.85);
+    border: 1px solid hsl(var(--border));
+    border-radius: 12px;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.78rem;
+    line-height: 1.6;
+    tab-size: 2;
+}
+
+.js-key {
+    color: hsl(var(--primary));
+}
+
+.js-str {
+    color: hsl(var(--accent));
+}
+
+.js-num {
+    color: hsl(var(--gold));
+}
+
+.js-lit {
+    color: hsl(var(--muted));
+    font-style: italic;
+}
+
+/* ---- the cards / JSON swap ---- */
+
+/* The JS reads this duration off the element, so the timing lives here and only here. */
+.hq-panel {
+    transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.hq-panel.is-faded {
+    opacity: 0;
+    transform: translateY(-6px);
+}
+
+/* Someone who has asked their system for less movement gets the swap without it — the panels
+   still change, they just stop sliding. Zero duration also collapses the JS timer to nothing,
+   since it reads the duration from here. */
+@media (prefers-reduced-motion: reduce) {
+    .hq-panel {
+        transition-duration: 0s;
+    }
+
+    .hq-panel.is-faded {
+        transform: none;
+    }
+}
+
+/* ---- two cards to a row ---- */
+
+/* align-items: start so the shorter card stays its own height. Stretching it would leave the
+   migrations card three hundred pixels tall around one line saying everything is applied. */
+.hq-pair {
+    display: grid;
+    gap: 1.5rem;
+    grid-template-columns: 1fr;
+    align-items: start;
+    margin-top: 1.5rem;
+}
+
+@media (min-width: 900px) {
+    .hq-pair {
+        grid-template-columns: 1fr 1fr;
+    }
+}
+
+/* The stacking margin belongs to the row, not to the cards inside it — grid gap already
+   separates them, and the sibling rule would add a second gap on top. */
+.hq-pair > .hq-card + .hq-card {
+    margin-top: 0;
+}
+
+/* A card following the row gets no gap from the .hq-card + .hq-card rule, because what precedes
+   it is the row and not a card. */
+.hq-pair + .hq-card {
+    margin-top: 1.5rem;
+}
+
+/* ---- storage donuts ---- */
+
+.hq-donuts {
+    display: grid;
+    gap: 1.5rem;
+    grid-template-columns: 1fr;
+}
+
+@media (min-width: 640px) {
+    .hq-donuts {
+        grid-template-columns: 1fr 1fr;
+    }
+}
+
+.hq-donut {
+    display: flex;
+    align-items: center;
+    gap: 1.1rem;
+}
+
+/* The viewBox is centred on the origin, so the circles need no cx/cy. The rotation puts the
+   first slice at twelve o'clock — dash offsets start from three o'clock otherwise. */
+.hq-donut svg {
+    width: 116px;
+    height: 116px;
+    flex: 0 0 auto;
+    transform: rotate(-90deg);
+}
+
+.hq-slice {
+    fill: none;
+    stroke-width: 18;
+}
+
+.hq-slice-used,
+.hq-slice-database {
+    stroke: hsl(var(--accent));
+}
+
+.hq-slice-free {
+    stroke: hsl(var(--surface-2));
+}
+
+.hq-slice-media {
+    stroke: hsl(var(--gold));
+}
+
+.hq-donut-key {
+    min-width: 0;
+}
+
+.hq-donut-total {
+    font-size: 1.15rem;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.hq-donut-title {
+    color: hsl(var(--muted));
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    font-weight: 600;
+    margin-bottom: 0.5rem;
+}
+
+.hq-donut-row {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.78rem;
+    line-height: 1.9;
+}
+
+.hq-donut-label {
+    color: hsl(var(--muted));
+}
+
+.hq-dot-used,
+.hq-dot-database {
+    background: hsl(var(--accent));
+}
+
+.hq-dot-free {
+    background: hsl(var(--surface-2));
+}
+
+.hq-dot-media {
+    background: hsl(var(--gold));
+}
+
+/* ---- migration plan ---- */
+
+.hq-plan {
+    display: grid;
+    gap: 0.4rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    counter-reset: plan;
+}
+
+/* Numbered, because a migration plan is an order and not a set — these run one after another. */
+.hq-plan li {
+    display: flex;
+    align-items: baseline;
+    gap: 0.55rem;
+    counter-increment: plan;
+    font-size: 0.85rem;
+}
+
+.hq-plan li::before {
+    content: counter(plan) ".";
+    color: hsl(var(--muted));
+    font-size: 0.72rem;
+    min-width: 1.4rem;
+}
+
+.hq-plan-app {
+    color: hsl(var(--primary));
+    font-weight: 600;
+}
+
+.hq-ok {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin: 0;
+    color: hsl(var(--primary));
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+.hq-ok svg {
+    width: 15px;
+    height: 15px;
+}
+
+/* ---- environment variables ---- */
+
+/* A <details> rather than a JS disclosure: the browser already does this, and a card that is
+   closed most of the time does not need a script to stay closed. */
+.hq-env > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    cursor: pointer;
+    list-style: none;
+}
+
+.hq-env > summary::-webkit-details-marker {
+    display: none;
+}
+
+.hq-env[open] > summary {
+    margin-bottom: 0.15rem;
+}
+
+.hq-env-count {
+    color: hsl(var(--muted));
+    font-size: 0.78rem;
+}
+
+/* Wider label column than the other fact lists: these are variable names, and NAMES_LIKE_THIS
+   are long enough that 9rem would wrap most of them. */
+.hq-env-list .hq-row {
+    grid-template-columns: 17rem minmax(0, 1fr);
+    gap: 0.6rem 1rem;
+}
+
+.hq-env-list {
+    gap: 0.45rem;
+    margin-top: 0.9rem;
+}
+
+.hq-env-list dt {
+    text-transform: none;
+    letter-spacing: 0;
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: hsl(var(--foreground));
+}
+
+/* Settings values arrive pre-formatted by pprint, so the line breaks it chose are the readable
+   ones — pre-wrap keeps them, and wrapping handles anything past the column. */
+.hq-env-value {
+    display: block;
+    font-size: 0.78rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    line-height: 1.55;
+}
+
+/* A second collapsible card straight after the first needs the gap the .hq-card rule gives it,
+   which <details> does not inherit on its own. */
+.hq-env + .hq-env {
+    margin-top: 1.5rem;
+}
+
+@media (max-width: 560px) {
+    .hq-env-list .hq-row {
+        grid-template-columns: 1fr;
+    }
+}
+
+.hq-flag-secret {
+    display: inline-block;
+    padding: 0.1rem 0.5rem;
+    border-radius: 999px;
+    background: hsl(var(--gold) / 0.15);
+    color: hsl(var(--gold));
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+/* DEBUG left on where it should not be is the one runtime fact worth shouting about. */
+.hq-flag-on {
+    display: inline-block;
+    padding: 0.1rem 0.5rem;
+    border-radius: 999px;
+    background: hsl(var(--danger) / 0.15);
+    color: hsl(var(--danger));
+    font-size: 0.74rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+/* The environment badge, coloured the way the admin already colours it (see
+   environment_callback in settings/environment.py): production is the one you want to
+   register before you act on anything else the page says. */

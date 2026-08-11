@@ -1,0 +1,12 @@
+{% comment %}
+    The wrapper lucide-static puts on each icon. Kept here rather than in the stored markup so
+    the fifteen icons hold geometry only, and a change of stroke weight is one edit.
+{% endcomment %}
+<svg class="{{ css_class }}"
+     viewBox="0 0 24 24"
+     fill="none"
+     stroke="currentColor"
+     stroke-width="2"
+     stroke-linecap="round"
+     stroke-linejoin="round"
+     aria-hidden="true">{{ markup }}</svg>

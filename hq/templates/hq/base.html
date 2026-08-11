@@ -1,0 +1,73 @@
+{% load static i18n hq %}
+<!DOCTYPE html>
+<html lang="{{ language_code|default:'en' }}">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="robots" content="noindex, nofollow">
+        <title>
+            {% block title %}{% translate "Console" %}{% endblock %}{% if site_name %} · {{ site_name }}{% endif %}
+        </title>
+        {% if fonts_url %}
+            <link rel="preconnect" href="https://fonts.googleapis.com">
+            <link href="{{ fonts_url }}" rel="stylesheet">
+        {% endif %}
+        {% if favicon_url %}
+            <link rel="icon" type="image/svg+xml" href="{{ favicon_url }}">
+        {% endif %}
+        <link rel="stylesheet" href="{% static 'hq/css/hq.css' %}">
+        {% block module_css %}{% endblock %}
+        {% comment %}
+            Project stylesheets last, so a project can override anything the console sets without
+            fighting specificity. Resolved to finished URLs in Python -- under manifest storage
+            {% templatetag openblock %} static {% templatetag closeblock %} on a variable raises,
+            and a missing entry would be a production-only 500 on the page you opened because
+            production was already unhappy.
+        {% endcomment %}
+        {% for url in extra_css %}<link rel="stylesheet" href="{{ url }}">{% endfor %}
+    </head>
+    {% comment %}
+        The environment is on the body rather than only on its tile, so a project can style the
+        whole console for an environment the package has never heard of via EXTRA_CSS.
+    {% endcomment %}
+    <body {% if environment_slug %}data-environment="{{ environment_slug }}"{% endif %}>
+        <div class="wrap">
+            <div class="topbar">
+                <div class="brand">
+                    {% if home_url %}
+                        <a class="brand-mark" href="{{ home_url }}" aria-label="{% translate 'Home' %}">
+                            {% hq_icon "rocket" %}
+                        </a>
+                    {% else %}
+                        {% comment %}
+                            Inert when there is nowhere to go back to -- the stylesheet already
+                            draws a span the same way it draws the link.
+                        {% endcomment %}
+                        <span class="brand-mark">{% hq_icon "rocket" %}</span>
+                    {% endif %}
+                    <h1>
+                        {% block heading %}{% translate "Console" %}{% endblock %}
+                    </h1>
+                </div>
+                {% block actions %}{% endblock %}
+            </div>
+            {% comment %}
+                Navigation appears only once there is somewhere to navigate to. A single-module
+                console would otherwise carry a row of tabs with one tab in it.
+            {% endcomment %}
+            {% if hq_modules|length > 1 %}
+                <nav class="hq-nav" aria-label="{% translate 'Console sections' %}">
+                    {% for module in hq_modules %}
+                        <a class="hq-nav-item{% if module.is_active %} is-active{% endif %}"
+                           href="{{ module.url }}">
+                            {% hq_icon module.icon %}{{ module.label }}
+                        </a>
+                    {% endfor %}
+                </nav>
+            {% endif %}
+            {% block content %}{% endblock %}
+        </div>
+        <script src="{% static 'hq/js/hq.js' %}" defer></script>
+        {% block scripts %}{% endblock %}
+    </body>
+</html>

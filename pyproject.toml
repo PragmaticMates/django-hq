@@ -1,0 +1,80 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "django-hq"
+version = "0.1.0"
+description = "A developer console for Django projects: build, deployment, runtime and environment facts"
+readme = "README.md"
+license = "BSD-3-Clause"
+requires-python = ">=3.11"
+authors = [
+    { name = "PragmaticMates" },
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Web Environment",
+    "Framework :: Django",
+    "Framework :: Django :: 4.2",
+    "Framework :: Django :: 5.0",
+    "Framework :: Django :: 5.1",
+    "Framework :: Django :: 5.2",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Internet :: WWW/HTTP",
+    "Topic :: System :: Monitoring",
+]
+# Django only. Everything the console reports on is read from the stdlib, the environment or
+# the database connection the host project already has.
+dependencies = [
+    "Django>=4.2",
+]
+
+[project.urls]
+Homepage = "https://github.com/PragmaticMates/django-hq"
+Repository = "https://github.com/PragmaticMates/django-hq"
+Issues = "https://github.com/PragmaticMates/django-hq/issues"
+
+[project.optional-dependencies]
+# The Sentry release tile asks the SDK which release it is filing events under. Without the
+# SDK installed the tile is simply absent -- see hq/modules/status/facts.py.
+sentry = ["sentry-sdk>=2.0"]
+test = ["pytest", "pytest-django"]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "tests.settings"
+pythonpath = ["."]
+
+[tool.setuptools.packages.find]
+include = ["hq*"]
+
+# Every template and stylesheet lives under the `hq` package, including each module's -- the
+# app-directories template loader only searches installed apps, and modules are not apps. That
+# is why one key is enough here; a key naming a package does not reach its subpackages, so a
+# module that kept its own templates would be silently dropped from the wheel. The failure is
+# invisible in development, where a volume mount puts the files there anyway, and appears only
+# in a built image as TemplateDoesNotExist -- hence the wheel-contents check in the README.
+[tool.setuptools.package-data]
+hq = ["templates/**/*", "static/**/*"]
+
+[tool.black]
+line-length = 120
+
+[tool.isort]
+profile = "black"
+line_length = 120
+known_first_party = ["hq"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.djlint]
+profile = "django"
+max_line_length = 120
+ignore = "T002,T003,H006,H021,H023"

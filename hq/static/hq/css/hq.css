@@ -1,0 +1,173 @@
+/* Console chrome: tokens, layout, topbar, cards, tiles.
+ *
+ * Everything shared by every module page lives here; a module ships only its own delta. The
+ * console renders a standalone document that loads no project stylesheet unless one is named in
+ * HQ["EXTRA_CSS"], which is why the generic class names below are safe -- there is nothing else
+ * on the page to collide with. Module classes are prefixed hq- so they stay out of the way when
+ * a project does add its own stylesheet.
+ *
+ * Colours are HSL triples rather than finished colours so an alpha can be applied at the point
+ * of use -- hsl(var(--surface) / 0.85). The two exceptions carry raw hex and are marked.
+ */
+
+:root {
+    --background: 220 24% 6%;
+    --surface: 220 18% 10%;
+    --surface-2: 220 16% 13%;
+    --foreground: 210 20% 92%;
+    --muted: 215 15% 58%;
+    --border: 220 15% 18%;
+    --primary: 160 100% 45%;
+    --accent: 200 100% 58%;
+    --danger: 352 90% 62%;
+    --gold: 45 100% 55%;
+    --teal: 174 70% 45%;
+    /* Raw hex, not an HSL triple: this one is only ever used whole, and writing it as a triple
+       would invite hsl(var(--violet) / …) somewhere, which would silently produce nothing. */
+    --violet: #a78bfa;
+}
+
+/* touch-action doesn't inherit reliably: iOS Safari gates double-tap-to-zoom on the element
+   actually under the tap, and most text here sits in a span of its own that would still say
+   `auto`. `manipulation` drops the double-tap gesture and keeps panning and pinch-to-zoom, so
+   the page can still be zoomed deliberately -- unlike user-scalable=no, which takes that away. */
+* { box-sizing: border-box; touch-action: manipulation; }
+
+body {
+    margin: 0;
+    overflow-x: hidden; /* the full-bleed sticky topbar uses 100vw */
+    background:
+        radial-gradient(ellipse at 15% -10%, hsl(var(--primary) / 0.08) 0%, transparent 55%),
+        radial-gradient(ellipse at 90% 0%, hsl(var(--accent) / 0.06) 0%, transparent 45%),
+        hsl(var(--background));
+    color: hsl(var(--foreground));
+    font-family: 'Inter', system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
+}
+
+.mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+.num { font-family: 'JetBrains Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+.muted { color: hsl(var(--muted)); }
+.note { color: hsl(var(--muted)); font-size: 0.74rem; line-height: 1.5; }
+
+/* ---- layout ---- */
+
+.wrap { max-width: 1280px; margin: 0 auto; padding: 1.5rem 1.25rem 5rem; }
+
+.topbar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 1rem;
+    position: sticky; top: 0; z-index: 30;
+    /* Full-bleed: the bar spans the whole viewport while the calc padding keeps its content
+       aligned with the centred .wrap. margin-top cancels .wrap's padding-top so the spacing is
+       identical whether the bar is resting at the page top or stuck to the viewport top. */
+    width: 100vw; margin-top: -1.5rem; margin-left: calc(50% - 50vw); margin-bottom: 1.5rem;
+    padding: 1rem calc(50vw - 50%) 0.85rem;
+    border-bottom: 1px solid transparent;
+    transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+/* Glass only once there is content behind it -- .stuck is toggled from hq.js. */
+.topbar.stuck {
+    background: hsl(var(--background) / 0.5);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom-color: hsl(var(--border));
+}
+
+.brand { display: flex; align-items: center; gap: 0.85rem; }
+
+.brand-mark {
+    width: 42px; height: 42px; border-radius: 12px;
+    display: grid; place-items: center;
+    background: linear-gradient(135deg, hsl(var(--primary)), hsl(var(--accent)));
+    color: hsl(var(--background)); box-shadow: 0 6px 24px hsl(var(--primary) / 0.25);
+}
+
+/* Only a lift when there is somewhere to go: with no HOME_URL the mark renders as a span and
+   these two rules simply do not match it. */
+a.brand-mark { text-decoration: none; transition: transform 0.12s ease, box-shadow 0.12s ease; }
+a.brand-mark:hover { transform: translateY(-1px); box-shadow: 0 8px 28px hsl(var(--primary) / 0.35); }
+
+.brand h1 {
+    font-family: 'Bebas Neue', sans-serif; font-weight: 400; letter-spacing: 0.04em;
+    font-size: 2.1rem; line-height: 1; margin: 0;
+    /* Bebas caps sit high in the line box -- nudge down to optically centre with the mark. */
+    transform: translateY(3px);
+}
+
+/* ---- navigation (only rendered with more than one module) ---- */
+
+.hq-nav { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 1.5rem; }
+
+.hq-nav-item {
+    display: inline-flex; align-items: center; gap: 0.4rem;
+    padding: 0.45rem 0.9rem; border-radius: 999px;
+    border: 1px solid hsl(var(--border)); background: hsl(var(--surface) / 0.6);
+    color: hsl(var(--muted)); text-decoration: none;
+    font-size: 0.82rem; font-weight: 600;
+    transition: color 0.12s, border-color 0.12s, background 0.12s;
+}
+.hq-nav-item:hover { color: hsl(var(--foreground)); border-color: hsl(var(--muted)); }
+.hq-nav-item.is-active {
+    color: hsl(var(--background)); background: hsl(var(--primary)); border-color: hsl(var(--primary));
+}
+
+/* ---- cards ---- */
+
+.card {
+    background: hsl(var(--surface) / 0.85);
+    border: 1px solid hsl(var(--border));
+    border-radius: 12px;
+    padding: 1.25rem 1.35rem;
+    backdrop-filter: blur(6px);
+}
+.card-title { display: flex; align-items: center; gap: 0.5rem; margin: 0 0 0.15rem; font-size: 0.95rem; font-weight: 700; }
+.card-sub { color: hsl(var(--muted)); font-size: 0.78rem; margin: 0 0 1rem; }
+
+/* ---- tiles ---- */
+
+.tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.85rem; }
+@media (min-width: 720px) { .tiles { grid-template-columns: repeat(4, 1fr); } }
+
+/* --stripe is the tile's own colour: the bar down its left edge. One accent per tile, so a
+   tile is unmistakably itself rather than every tile turning the same blue. */
+.tile {
+    --stripe: hsl(var(--primary));
+    background: hsl(var(--surface) / 0.85); border: 1px solid hsl(var(--border));
+    border-radius: 12px; padding: 1rem 1.1rem; position: relative; overflow: hidden;
+}
+.tile::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 5px; background: var(--stripe); }
+.tile.accent { --stripe: hsl(var(--accent)); }
+.tile.violet { --stripe: var(--violet); }
+.tile.rose   { --stripe: hsl(var(--danger)); }
+.tile.gold   { --stripe: hsl(var(--gold)); }
+.tile.teal   { --stripe: hsl(var(--teal)); }
+
+.tile .label { color: hsl(var(--muted)); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600; }
+.tile .value { font-family: 'JetBrains Mono', monospace; font-size: 1.5rem; font-weight: 600; margin-top: 0.3rem; letter-spacing: -0.01em; }
+.tile .hint  { color: hsl(var(--muted)); font-size: 0.74rem; margin-top: 0.2rem; }
+
+/* ---- controls ---- */
+
+.btn-secondary {
+    cursor: pointer; font: inherit; font-weight: 600; font-size: 0.85rem;
+    display: inline-flex; align-items: center; gap: 0.45rem;
+    color: hsl(var(--foreground)); background: hsl(var(--surface-2)); border: 1px solid hsl(var(--border));
+    border-radius: 10px; padding: 0.55rem 1.2rem;
+}
+.btn-secondary:hover { border-color: hsl(var(--muted)); background: hsl(var(--surface)); }
+
+/* ---- icons ---- */
+
+/* Sized in em so an icon tracks whatever text it sits beside, rather than every context having
+   to state a pixel size. */
+.hq-icon { width: 1.1em; height: 1.1em; flex: none; }
+
+/* ---- overview ---- */
+
+.hq-module-card { display: block; text-decoration: none; color: inherit; margin-bottom: 1.25rem;
+    transition: border-color 0.12s, background 0.12s; }
+.hq-module-card:hover { border-color: hsl(var(--muted)); background: hsl(var(--surface)); }
+.hq-module-card .card-title { margin-bottom: 1rem; }
