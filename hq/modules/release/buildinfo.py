@@ -249,6 +249,42 @@ def build_info() -> dict:
     }
 
 
+# The facts that go through `_parsed`, as ``environment variable: raw value getter``. Named here
+# rather than at the call site so the check below cannot fall out of step with `build_info`.
+TIMESTAMP_FACTS = {
+    "TIMESTAMP": lambda: _read("timestamp"),
+    "COMMIT_DATE": lambda: _read("commit_date"),
+}
+
+
+def unparseable_timestamps() -> list[str]:
+    """Names of the timestamps that are set but cannot be read as one.
+
+    A timestamp in a shape `datetime.fromisoformat` will not take is indistinguishable from a
+    missing one by the time the page renders: both are `None`, both draw an em dash. Worse, an
+    unparseable ``DEPLOYMENT_TIMESTAMP`` also takes the uptime and the whole pipeline bar with it,
+    which reads as "this project does not report those" rather than as a mistake. So this exists to
+    be reported by a system check -- it is the difference between a typo that is loud at startup
+    and one that quietly subtracts three rows from a page nobody is comparing against anything.
+
+    Names, not values: what is wrong with a bad timestamp is the timestamp, and the caller can
+    print it without this deciding how.
+    """
+    broken = [
+        f"{env_prefix()}{name}"
+        for name, read in TIMESTAMP_FACTS.items()
+        if (value := read()) and _parsed(value) is None
+    ]
+
+    # Environment only, and never prefixed -- the entrypoint stamps it under its own name.
+    deployment = os.environ.get("DEPLOYMENT_TIMESTAMP")
+
+    if deployment and _parsed(deployment) is None:
+        broken.append("DEPLOYMENT_TIMESTAMP")
+
+    return broken
+
+
 def reset() -> None:
     """Forget every cached answer.
 

@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.2.1 (unreleased)
+
+### Added
+
+- A system check (`hq.W003`) for a timestamp that is set but cannot be parsed. Until now a
+  `DEPLOYMENT_TIMESTAMP` in the wrong shape was indistinguishable from a missing one: the uptime,
+  the deploy time and the whole commit → build → deploy bar left the page with nothing anywhere
+  saying why. `buildinfo.unparseable_timestamps()` is what it reports.
+
+### Documentation
+
+- **A version that is not a git tag.** `build-version` is an ordinary file, and a project that
+  keeps its number in `VERSION` or `pyproject.toml` writes that in instead — which the contract
+  never said, having only ever offered "create the first tag". Also what it costs `build-ahead`,
+  and how to count that from a release commit instead.
+- **When `.git` cannot go in the build context.** The documented Dockerfile block copies `.git`,
+  which is unreasonable for a large history and impossible where the context excludes it. The git
+  commands can run outside the build and pass the facts in as arguments; that variant now sits
+  beside the original, with the script that derives the facts and worked examples of passing them
+  from `docker build`, from compose, and from a deploy tool that owns the compose invocation.
+- The full-clone rule is about tags, not about builds — a file-based version does not need the
+  history, though `build-ahead` still needs to reach what it counts from.
+- The three timestamps must be ISO 8601, and what it looks like when one is not.
+- `RELEASE_PACKAGE` does not fill the Release tile — the live Sentry client does — and `ENVIRONMENT`
+  takes a callable, which is how a project spelling that setting differently points at its own name.
+
 ## 0.2.0 (unreleased)
 
 **Modules become panels on one page.** In 0.1.0 a module owned a URL and rendered its own screen,

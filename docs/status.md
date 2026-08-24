@@ -17,13 +17,21 @@ Each fact is a file in `/build`, and the same value exported as `BUILD_<NAME>`.
 | `build-subject` | `BUILD_SUBJECT` | `git log -1 --format=%s` |
 | `build-commit-date` | `BUILD_COMMIT_DATE` | `git log -1 --format=%cI` |
 | `build-branch` | `BUILD_BRANCH` | `git rev-parse --abbrev-ref HEAD` |
-| `build-version` | `BUILD_VERSION` | `git describe --tags --abbrev=0` |
+| `build-version` | `BUILD_VERSION` | `git describe --tags --abbrev=0`, or the file the version really lives in — see [When the version is not a tag](#when-the-version-is-not-a-tag) |
 | `build-ahead` | `BUILD_AHEAD` | `git rev-list --count "$TAG"..HEAD` |
 | `build-number` | `BUILD_NUMBER` | your CI's run counter, passed in as a build argument |
 | `build-timestamp` | `BUILD_TIMESTAMP` | `date -u +%Y-%m-%dT%H:%M:%S%z` |
 | — | `DEPLOYMENT_TIMESTAMP` | stamped by the entrypoint at container start |
 
 Every one is optional. A missing fact renders as `—`; it never raises.
+
+**The three timestamps must be ISO 8601.** `build-timestamp`, `build-commit-date` and
+`DEPLOYMENT_TIMESTAMP` are parsed with `datetime.fromisoformat`, which takes what the commands
+above emit — including a `Z` suffix and a `+0200`-style offset without the colon. Anything else
+parses to nothing and is then indistinguishable from absent: a compact stamp like
+`date +%Y%m%d%H%M%S` takes UPTIME, DEPLOYED and the whole commit → build → deploy bar off the page
+at once, with no error anywhere to say why. A system check reports a value that is set but
+unparseable, so this fails loudly rather than silently.
 
 **Why both a file and a variable.** They are not redundant. A container that runs a scheduler
 directly — supercronic, cron, a worker entrypoint — never goes through the start script, so it has
@@ -68,6 +76,95 @@ LABEL org.opencontainers.image.revision="${OCI_REVISION}" \
 
 Note it needs `.git` inside the build context.
 
+### When `.git` cannot go in the context
+
+Copying `.git` is the simplest version, not the only one. It stops being reasonable when the
+history is large — it is shipped to the daemon and lands in a layer on every build — or when a
+project excludes `.git` from the context on purpose. A build tool that drives the build through
+compose rather than a checkout has the same problem: `docker compose build` sees only the context.
+
+Nothing in this contract requires the git commands to run *inside* the build. They can run wherever
+the repository actually is — CI, or the machine invoking the build — and only the handful of
+resulting strings need to cross into the image:
+
+```dockerfile
+ARG BUILD_HASH=""
+ARG BUILD_SUBJECT=""
+ARG BUILD_COMMIT_DATE=""
+ARG BUILD_BRANCH=""
+ARG BUILD_NUMBER=""
+ARG BUILD_AHEAD=""
+
+RUN mkdir /build \
+ && printf '%s' "$BUILD_HASH"        > /build/build-hash \
+ && printf '%s' "$BUILD_SUBJECT"     > /build/build-subject \
+ && printf '%s' "$BUILD_COMMIT_DATE" > /build/build-commit-date \
+ && printf '%s' "$BUILD_BRANCH"      > /build/build-branch \
+ && printf '%s' "$BUILD_NUMBER"      > /build/build-number \
+ && printf '%s' "$BUILD_AHEAD"       > /build/build-ahead \
+ && date -u +%Y-%m-%dT%H:%M:%S%z     > /build/build-timestamp
+```
+
+`printf` rather than `echo` because a fact has to be able to be empty, and `echo ""` writes a
+newline where nothing is what was meant.
+
+The image no longer needs `git` at all, and the version can come from a file instead — see
+[When the version is not a tag](#when-the-version-is-not-a-tag). What it costs is that a bare
+`docker build` with no arguments produces empty facts and a page of em dashes: correct, but a
+laptop build now says less than it did.
+
+Put the git commands in one script rather than inline, because there is more than one caller —
+a project usually has both a CI build and a build run by hand or by a deploy tool, and two copies
+of `git log -1 --format=%s` are two copies free to disagree:
+
+```sh
+#!/bin/sh
+# buildinfo.sh — prints one build fact. Empty when it cannot be read, never invented.
+set -e
+case "$1" in
+    hash)        git rev-parse HEAD 2>/dev/null || true ;;
+    branch)      git rev-parse --abbrev-ref HEAD 2>/dev/null || true ;;
+    subject)     git log -1 --format=%s 2>/dev/null || true ;;
+    commit-date) git log -1 --format=%cI 2>/dev/null || true ;;
+    ahead)       (TAG=$(git describe --tags --abbrev=0 2>/dev/null) && git rev-list --count "$TAG..HEAD") 2>/dev/null || true ;;
+    *)           echo "Unknown build fact: $1" >&2; exit 1 ;;
+esac
+```
+
+Then call it from wherever the build starts. Straight `docker build`:
+
+```sh
+docker build \
+  --build-arg BUILD_HASH="$(./buildinfo.sh hash)" \
+  --build-arg BUILD_BRANCH="$(./buildinfo.sh branch)" \
+  --build-arg BUILD_SUBJECT="$(./buildinfo.sh subject)" \
+  --build-arg BUILD_COMMIT_DATE="$(./buildinfo.sh commit-date)" \
+  --build-arg BUILD_AHEAD="$(./buildinfo.sh ahead)" \
+  --build-arg BUILD_NUMBER="${CI_RUN_NUMBER:-}" \
+  -t myapp:latest .
+```
+
+Through compose, where the args are declared in the file and read from the environment:
+
+```yaml
+# docker-compose.yml
+build:
+  args:
+    BUILD_HASH: ${BUILD_HASH:-}
+    BUILD_BRANCH: ${BUILD_BRANCH:-}
+    BUILD_SUBJECT: ${BUILD_SUBJECT:-}
+    BUILD_COMMIT_DATE: ${BUILD_COMMIT_DATE:-}
+    BUILD_AHEAD: ${BUILD_AHEAD:-}
+    BUILD_NUMBER: ${CI_RUN_NUMBER:-}
+```
+
+Compose interpolates those from the environment of whoever invoked it, so the caller has to export
+them first — `export BUILD_HASH="$(./buildinfo.sh hash)"` and so on, in the same shell. A deploy
+tool that shells out to `docker compose build` on your behalf leaves you no such shell; if it lets
+you configure build arguments, give it `"$(./buildinfo.sh hash)"` as the *value* — its command goes
+through a shell, so the substitution happens when it builds. Whatever the route, the facts are
+computed where the repository is, and only the strings cross into the image.
+
 ## Entrypoint
 
 ```sh
@@ -100,10 +197,14 @@ build:
     OCI_VERSION: ${OCI_VERSION:-}
 ```
 
-**Your CI must do a full clone.** A shallow clone hides older tags, and `git describe` then
-silently degrades to nothing — the version disappears from the page with no error anywhere.
+**A `git describe` build needs a full clone.** A shallow clone hides older tags, and `git describe`
+then silently degrades to nothing — the version disappears from the page with no error anywhere.
 Bitbucket Pipelines needs `clone: depth: full`; GitHub Actions needs
 `actions/checkout` with `fetch-depth: 0` and `fetch-tags: true`.
+
+This is a rule about tags, not about builds. A project whose version comes from a file does not
+need the history at all for the version — but `build-ahead` still counts commits, so the clone has
+to be deep enough to reach whatever it counts from, or that one row goes quiet.
 
 ### Two overrides for unusual layouts
 
@@ -129,6 +230,31 @@ and only a repeat of what the commit already says.
 
 With no tag in the repository yet, `version()` is `None` and the page shows `—`. Creating the
 first tag is all it takes to populate it.
+
+### When the version is not a tag
+
+Not every project versions by tagging. Plenty keep the number in a file — `VERSION`,
+`pyproject.toml`, `package.json` — and that file is then the source of truth the tag would
+otherwise be. Nothing here insists on `git describe`: `build-version` is an ordinary file, and
+whatever wrote it is what the page reports. Copy the real source in instead:
+
+```dockerfile
+COPY VERSION /build/build-version
+```
+
+That also needs no build argument, which makes it the one fact that survives a local build intact.
+
+What it costs is `build-ahead`, whose whole meaning is *how far past the tag*. Either leave it
+empty — the row shows `—`, and the version stands alone — or count from whatever commit the
+version was cut in. A project that commits the bump with the version in the subject can find it:
+
+```sh
+release=$(git log -1 --format=%H --grep="^v$(cat VERSION)$")
+[ -n "$release" ] && git rev-list --count "$release..HEAD"
+```
+
+Empty output is the right answer when that commit is out of reach, and the row disappears rather
+than reporting a distance from something else.
 
 ## Using the facts elsewhere
 

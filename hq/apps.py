@@ -34,11 +34,12 @@ def forget_modules(sender, setting, **kwargs):
 
 
 def check_configuration(app_configs, **kwargs):
-    """Catch at startup the two mistakes that would otherwise surface as a rendering error."""
+    """Catch at startup the misconfigurations that would otherwise surface as a blank panel."""
     from django.apps import apps
     from django.conf import settings
 
     from hq import conf
+    from hq.modules.release import buildinfo
     from hq.registry import modules
 
     errors = []
@@ -80,6 +81,20 @@ def check_configuration(app_configs, **kwargs):
                     id="hq.W002",
                 )
             )
+
+    broken = buildinfo.unparseable_timestamps()
+
+    if broken:
+        errors.append(
+            Warning(
+                f"{', '.join(broken)} cannot be read as a timestamp.",
+                hint="They are parsed with datetime.fromisoformat, so they must be ISO 8601 -- "
+                "`date -u +%Y-%m-%dT%H:%M:%S%z` for the build, `date +%FT%T%z` for the deployment. "
+                "A value it cannot parse is treated as absent, which takes the timestamp, the "
+                "uptime and the commit-to-deploy bar off the console with nothing to say why.",
+                id="hq.W003",
+            )
+        )
 
     if conf.get("ACCESS_TEST") is None and not apps.is_installed("django.contrib.auth"):
         errors.append(

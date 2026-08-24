@@ -165,3 +165,45 @@ class TestBuildInfoDict:
         assert facts["deployed_at"] - facts["committed_at"] == timedelta(minutes=10)
         # URLs are links.py's job -- this module cannot know which forge the code is on.
         assert "commit_url" not in facts
+
+
+class TestTimestampSanity:
+    """A timestamp in the wrong shape is indistinguishable from a missing one, so it is reported."""
+
+    @pytest.fixture(autouse=True)
+    def _no_ambient_deployment(self, monkeypatch):
+        """A container running the suite has one of its own, and every case here would see it."""
+        monkeypatch.delenv("DEPLOYMENT_TIMESTAMP", raising=False)
+
+    def test_nothing_set_is_nothing_broken(self, build_dir):
+        assert buildinfo.unparseable_timestamps() == []
+
+    def test_a_well_formed_timestamp_is_not_reported(self, build_dir, monkeypatch):
+        monkeypatch.setenv("BUILD_TIMESTAMP", "2026-08-24T08:16:58+0000")
+        monkeypatch.setenv("DEPLOYMENT_TIMESTAMP", "2026-08-24T10:25:37+0200")
+        assert buildinfo.unparseable_timestamps() == []
+
+    def test_a_compact_stamp_is_reported(self, build_dir, monkeypatch):
+        """`date +%Y%m%d%H%M%S` is the shape that actually gets written by mistake."""
+        monkeypatch.setenv("DEPLOYMENT_TIMESTAMP", "20260813150849")
+        assert buildinfo.unparseable_timestamps() == ["DEPLOYMENT_TIMESTAMP"]
+
+    def test_every_broken_one_is_named(self, build_dir, monkeypatch):
+        monkeypatch.setenv("BUILD_TIMESTAMP", "not a date")
+        monkeypatch.setenv("BUILD_COMMIT_DATE", "yesterday")
+        monkeypatch.setenv("DEPLOYMENT_TIMESTAMP", "20260813150849")
+        assert buildinfo.unparseable_timestamps() == [
+            "BUILD_TIMESTAMP",
+            "BUILD_COMMIT_DATE",
+            "DEPLOYMENT_TIMESTAMP",
+        ]
+
+    def test_a_broken_file_counts_too(self, build_dir):
+        """The scheduler container has the files and none of the exports, and must still be told."""
+        write(build_dir, "build-timestamp", "20260813150849")
+        assert buildinfo.unparseable_timestamps() == ["BUILD_TIMESTAMP"]
+
+    def test_the_custom_prefix_is_used_in_the_names(self, build_dir, monkeypatch):
+        monkeypatch.setenv("HQ_BUILD_ENV_PREFIX", "IMAGE_")
+        monkeypatch.setenv("IMAGE_TIMESTAMP", "not a date")
+        assert buildinfo.unparseable_timestamps() == ["IMAGE_TIMESTAMP"]

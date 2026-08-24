@@ -81,7 +81,7 @@ All optional. `HQ` is one dict; module settings nest under the module's slug in 
 | `FAVICON` | `None` | Static path. Resolved in Python, so a missing entry under manifest storage is not a 500. |
 | `EXTRA_CSS` | `[]` | Static paths appended after the console's own stylesheets. |
 | `FONTS_URL` | Google Fonts | Set `None` for a system font stack — offline deployments, strict CSP, or not wanting the request. |
-| `ENVIRONMENT` | `settings.ENVIRONMENT` | A string, an `Enum` member or a callable; all three work. Leads the tile strip and marks `<body data-environment>`. |
+| `ENVIRONMENT` | `settings.ENVIRONMENT` | A string, an `Enum` member or a callable; all three work. Leads the tile strip and marks `<body data-environment>`. A project that spells this setting differently points a callable at its own name rather than adding a second one; `None` leaves the tile out. |
 
 ### `HQ["RELEASE"]`
 
@@ -91,7 +91,7 @@ All optional. `HQ` is one dict; module settings nest under the module's slug in 
 | `PROVIDER` | detected from the URL host | `bitbucket`, `github` or `gitlab`. |
 | `COMMIT_URL_FORMAT` | from provider | `"{repo}/commit/{sha}"` — the escape hatch for anything else. |
 | `BUILD_URL_FORMAT` | from provider | `"{repo}/actions/runs/{number}"`. |
-| `RELEASE_PACKAGE` | `None` | Package name for `sentry_release()`. |
+| `RELEASE_PACKAGE` | `None` | Package name for `sentry_release()`. Note this does not fill the Release tile: that reports what the *live* Sentry client is actually filing events under, so with no Sentry in the project the tile stays empty whatever this is set to. |
 
 ### `HQ["STORAGE"]`
 
